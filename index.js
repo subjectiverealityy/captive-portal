@@ -11,15 +11,25 @@ var VOUCHER_ACCESS_TYPE = 3,
     FORM_AUTH_ACCESS_TYPE = 12;
 
 var MAX_INPUT_LEN = 2000;
+var REQUEST_TIMEOUT_MS = 15000;
+var LOGIN_FAILED_HINT = "Login failed. Please try again.";
+var LOGIN_UNREACHABLE_HINT = "Couldn't reach the network. Please try again.";
 
 var Ajax = {
-    post: function (url, data, fn) {
+    // onFail is optional: called on a network error, a server error, or no reply within REQUEST_TIMEOUT_MS
+    post: function (url, data, fn, onFail) {
         var xhr = new XMLHttpRequest();
         xhr.open("POST", url, true);
         xhr.setRequestHeader("Content-Type", "application/json");
+        if (onFail) {
+            xhr.timeout = REQUEST_TIMEOUT_MS;
+        }
         xhr.onreadystatechange = function() {
-            if (xhr.readyState == 4 && (xhr.status == 200 || xhr.status == 304)) {
+            if (xhr.readyState != 4) return;
+            if (xhr.status == 200 || xhr.status == 304) {
                 fn.call(this, xhr.responseText);
+            } else if (onFail) {
+                onFail();
             }
         };
         xhr.send(data);
@@ -115,6 +125,7 @@ var errorHintMap = {
 };
 
 var isCommited;
+var isLoggingIn = false;
 var formAuthController = useFormAuthController()
 
 function getQueryStringKey (key) {
@@ -232,7 +243,29 @@ Ajax.post(
             }
         }
 
+        function showLoginLoading () {
+            var button = getEl("button-login");
+            isLoggingIn = true;
+            getEl("oper-hint").style.display = "none";
+            button.dataset.normalHtml = button.innerHTML;
+            button.innerHTML = '<span class="login-spinner"></span>Getting you online...';
+            button.classList.add("loading");
+            button.disabled = true;
+        }
+        // Puts the button back so the visitor can try again
+        function showLoginError (message) {
+            var button = getEl("button-login");
+            isLoggingIn = false;
+            button.innerHTML = button.dataset.normalHtml;
+            button.classList.remove("loading");
+            button.disabled = !getEl("terms").checked;
+            getEl("oper-hint").innerHTML = message;
+            getEl("oper-hint").style.display = "block";
+        }
+
         function handleSubmit(){
+            // Ignore extra clicks while a login request is already on its way
+            if (isLoggingIn) return;
             var submitData = {};
             submitData['authType'] = window.authType;
             switch (window.authType){
@@ -285,16 +318,24 @@ Ajax.post(
                     submitData['originUrl'] = originUrl;
                 }
                 function doAuth () {
+                    showLoginLoading();
                     Ajax.post(submitUrl, JSON.stringify(submitData).toString(), function(data){
-                        data = JSON.parse(data);
+                        try {
+                            data = JSON.parse(data);
+                        } catch (e) {
+                            showLoginError(LOGIN_FAILED_HINT);
+                            return;
+                        }
                         if(!!data && data.errorCode === 0) {
                             isCommited = true;
                             landingUrl = data.result || landingUrl
+                            // The button stays in its loading state until the redirect happens
                             window.location.href = landingUrl;
-                            getEl("oper-hint").innerHTML = errorHintMap[data.errorCode];
                         } else{
-                            getEl("oper-hint").innerHTML = errorHintMap[data.errorCode];
+                            showLoginError(!!data && errorHintMap[data.errorCode] || LOGIN_FAILED_HINT);
                         }
+                    }, function(){
+                        showLoginError(LOGIN_UNREACHABLE_HINT);
                     });
                 }
                 doAuth();
