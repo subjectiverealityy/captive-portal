@@ -11,7 +11,7 @@ var VOUCHER_ACCESS_TYPE = 3,
     FORM_AUTH_ACCESS_TYPE = 12;
 
 var MAX_INPUT_LEN = 2000;
-var REQUEST_TIMEOUT_MS = 15000;
+var REQUEST_TIMEOUT_MS = 90000;
 var LOGIN_FAILED_HINT = "Login failed. Please try again.";
 var LOGIN_UNREACHABLE_HINT = "Couldn't reach the network. Please try again.";
 
